@@ -1,0 +1,689 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUBIYA - Sound Monitor</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 18px;
+  font-family: Arial, sans-serif;
+  background: #f1f5f9;
+  color: #172033;
+}
+
+main { max-width: 850px; margin: auto; }
+
+header {
+  text-align: center;
+  background: #14532d;
+  color: white;
+  padding: 24px;
+  border-radius: 18px;
+}
+
+header h1 { margin: 0 0 8px; font-size: 30px; }
+header p { margin: 5px 0; font-size: 13px; }
+
+.card {
+  background: white;
+  padding: 18px;
+  border-radius: 16px;
+  margin-top: 16px;
+  box-shadow: 0 2px 8px #0000000d;
+}
+
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 13px 16px;
+  margin: 5px 3px;
+  font-weight: bold;
+  cursor: pointer;
+  background: #166534;
+  color: white;
+}
+
+button.secondary { background: #475569; }
+button.red { background: #dc2626; }
+button.yellow { background: #ca8a04; }
+button.blue { background: #2563eb; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+
+.status {
+  padding: 14px;
+  border-radius: 12px;
+  text-align: center;
+  font-weight: bold;
+  background: #dcfce7;
+  color: #166534;
+  overflow-wrap: anywhere;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.metric {
+  background: #f8fafc;
+  padding: 18px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.metric small { color: #64748b; }
+
+.metric strong {
+  display: block;
+  font-size: 30px;
+  margin-top: 8px;
+}
+
+#lamp {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  margin: 14px auto;
+  background: #94a3b8;
+  border: 6px solid #e2e8f0;
+}
+
+canvas {
+  width: 100%;
+  height: 190px;
+  background: #0f172a;
+  border-radius: 12px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  padding: 10px 5px;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: center;
+}
+
+th { background: #f1f5f9; }
+
+.note {
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media(max-width:480px) {
+  body { padding: 10px; }
+  .metric strong { font-size: 24px; }
+  button { padding: 11px; }
+}
+</style>
+</head>
+
+<body>
+<main>
+
+<header>
+  <h1>LUBIYA</h1>
+  <p>LABORATORIUM BUNYI DAN CAHAYA</p>
+  <p>Media Pembelajaran IPAS Kelas V Sekolah Dasar</p>
+</header>
+
+<section class="card">
+  <h3>1. Koneksi Perangkat</h3>
+
+  <div id="bleStatus" class="status">
+    Bluetooth belum terhubung
+  </div>
+
+  <button id="connectBtn">Hubungkan ESP32</button>
+  <button id="disconnectBtn" class="secondary">Putuskan</button>
+
+  <p class="note">Pengujian warna LED secara manual:</p>
+
+  <button id="testGreenBtn">Hijau</button>
+  <button id="testYellowBtn" class="yellow">Kuning</button>
+  <button id="testRedBtn" class="red">Merah</button>
+  <button id="testOffBtn" class="secondary">Matikan</button>
+</section>
+
+<section class="card">
+  <h3>2. Monitoring Suara</h3>
+
+  <div id="soundStatus" class="status">
+    Mikrofon belum aktif
+  </div>
+
+  <div id="lamp"></div>
+
+  <div style="text-align:center;font-weight:bold" id="category">
+    MENUNGGU DETEKSI
+  </div>
+
+  <div class="metrics">
+    <div class="metric">
+      <small>Tingkat suara relatif</small>
+      <strong id="dbValue">--</strong>
+      <small>dBFS</small>
+    </div>
+
+    <div class="metric">
+      <small>Frekuensi dominan</small>
+      <strong id="hzValue">--</strong>
+      <small>Hz</small>
+    </div>
+  </div>
+
+  <p class="note">
+    dBFS merupakan ukuran relatif sinyal digital mikrofon,
+    bukan pengukuran desibel lingkungan yang sudah terkalibrasi.
+  </p>
+
+  <button id="startBtn">Mulai Deteksi</button>
+  <button id="stopBtn" class="secondary" disabled>Hentikan</button>
+</section>
+
+<section class="card">
+  <h3>3. Grafik Spektrum Frekuensi</h3>
+
+  <canvas id="spectrum" width="700" height="190"></canvas>
+
+  <p class="note">
+    Grafik memperlihatkan komponen frekuensi suara yang ditangkap mikrofon.
+  </p>
+</section>
+
+<section class="card">
+  <h3>4. Tabel Pengamatan Siswa</h3>
+
+  <button id="recordBtn">Catat Pengamatan</button>
+  <button id="downloadBtn" class="secondary">Unduh CSV</button>
+
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>Waktu</th>
+          <th>Kondisi</th>
+          <th>dBFS</th>
+          <th>Hz</th>
+        </tr>
+      </thead>
+
+      <tbody id="records">
+        <tr>
+          <td colspan="4">Belum ada data pengamatan.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<script>
+"use strict";
+
+const SERVICE_UUID =
+  "12345678-1234-1234-1234-123456789000";
+
+const CHARACTERISTIC_UUID =
+  "12345678-1234-1234-1234-123456789001";
+
+let device = null;
+let characteristic = null;
+
+let audioContext = null;
+let analyser = null;
+let microphone = null;
+let microphoneStream = null;
+let animationId = null;
+
+let currentCategory = "MENUNGGU DETEKSI";
+let records = [];
+let lastCommand = "";
+
+const $ = id => document.getElementById(id);
+
+
+// ==================================
+// 1. KONEKSI BLUETOOTH ESP32
+// ==================================
+
+async function connectBLE() {
+  try {
+    if (!navigator.bluetooth) {
+      throw new Error("Browser belum mendukung Web Bluetooth.");
+    }
+
+    $("bleStatus").textContent = "Mencari ESP32...";
+
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: "LUBIYA-BLE" }],
+      optionalServices: [SERVICE_UUID]
+    });
+
+    device.addEventListener(
+      "gattserverdisconnected",
+      handleDisconnect
+    );
+
+    const server = await device.gatt.connect();
+
+    const service = await server.getPrimaryService(SERVICE_UUID);
+
+    characteristic = await service.getCharacteristic(
+      CHARACTERISTIC_UUID
+    );
+
+    lastCommand = "";
+
+    $("bleStatus").textContent = "ESP32 LUBIYA terhubung";
+
+  } catch (error) {
+    characteristic = null;
+
+    $("bleStatus").textContent =
+      "Koneksi gagal: " + error.message;
+  }
+}
+
+function handleDisconnect() {
+  characteristic = null;
+  lastCommand = "";
+
+  $("bleStatus").textContent = "Bluetooth terputus";
+}
+
+
+// ==================================
+// 2. MENGIRIM PERINTAH WARNA
+// ==================================
+
+async function sendColor(command) {
+  if (!characteristic || !device?.gatt?.connected) {
+    $("bleStatus").textContent =
+      "ESP32 belum terhubung. Hubungkan dahulu.";
+
+    return;
+  }
+
+  if (lastCommand === command) return;
+
+  try {
+    const data = new TextEncoder().encode(command);
+
+    if (characteristic.properties.write) {
+      await characteristic.writeValueWithResponse(data);
+
+    } else if (characteristic.properties.writeWithoutResponse) {
+      await characteristic.writeValueWithoutResponse(data);
+
+    } else {
+      throw new Error(
+        "Karakteristik Bluetooth tidak mendukung penulisan."
+      );
+    }
+
+    lastCommand = command;
+
+    $("bleStatus").textContent =
+      "ESP32 terhubung - perintah " + command + " terkirim";
+
+  } catch (error) {
+    $("bleStatus").textContent =
+      "Gagal mengirim warna: " + error.message;
+  }
+}
+
+
+// ==================================
+// 3. PENGUJIAN LED MANUAL
+// ==================================
+
+$("testGreenBtn").addEventListener("click", () => {
+  sendColor("G");
+});
+
+$("testYellowBtn").addEventListener("click", () => {
+  sendColor("Y");
+});
+
+$("testRedBtn").addEventListener("click", () => {
+  sendColor("R");
+});
+
+$("testOffBtn").addEventListener("click", () => {
+  sendColor("O");
+});
+
+
+// ==================================
+// 4. KATEGORI SUARA
+// ==================================
+
+function setCategory(category, color, command) {
+  currentCategory = category;
+
+  $("category").textContent = category;
+  $("soundStatus").textContent = "Status suara: " + category;
+  $("lamp").style.background = color;
+
+  sendColor(command);
+}
+
+
+// ==================================
+// 5. MIKROFON
+// ==================================
+
+async function startMicrophone() {
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error(
+        "Mikrofon memerlukan HTTPS atau localhost."
+      );
+    }
+
+    microphoneStream =
+      await navigator.mediaDevices.getUserMedia({
+        audio: true
+      });
+
+    audioContext = new AudioContext();
+
+    await audioContext.resume();
+
+    analyser = audioContext.createAnalyser();
+
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.65;
+
+    microphone =
+      audioContext.createMediaStreamSource(microphoneStream);
+
+    microphone.connect(analyser);
+
+    $("startBtn").disabled = true;
+    $("stopBtn").disabled = false;
+
+    $("soundStatus").textContent = "Mikrofon aktif";
+
+    analyseSound();
+
+  } catch (error) {
+    $("soundStatus").textContent =
+      "Mikrofon gagal: " + error.message;
+  }
+}
+
+
+// ==================================
+// 6. ANALISIS SUARA
+// ==================================
+
+function analyseSound() {
+  if (!analyser || !audioContext) return;
+
+  const timeData =
+    new Float32Array(analyser.fftSize);
+
+  const frequencyData =
+    new Float32Array(analyser.frequencyBinCount);
+
+  analyser.getFloatTimeDomainData(timeData);
+  analyser.getFloatFrequencyData(frequencyData);
+
+  let sum = 0;
+
+  for (const value of timeData) {
+    sum += value * value;
+  }
+
+  const rms = Math.sqrt(sum / timeData.length);
+
+  const db = rms > 0
+    ? 20 * Math.log10(rms)
+    : -100;
+
+  let maxIndex = 0;
+  let maxPower = -Infinity;
+
+  for (let i = 1; i < frequencyData.length; i++) {
+    if (frequencyData[i] > maxPower) {
+      maxPower = frequencyData[i];
+      maxIndex = i;
+    }
+  }
+
+  const frequency =
+    maxIndex * audioContext.sampleRate / analyser.fftSize;
+
+  $("dbValue").textContent = db.toFixed(1);
+
+  $("hzValue").textContent =
+    Math.round(frequency).toLocaleString("id-ID");
+
+  // Ambang awal demonstrasi.
+  // Perlu disesuaikan setelah pengujian mikrofon.
+  if (db < -38) {
+    setCategory("TENANG", "#22c55e", "G");
+
+  } else if (db < -22) {
+    setCategory("SEDANG", "#eab308", "Y");
+
+  } else {
+    setCategory("BISING", "#ef4444", "R");
+  }
+
+  drawSpectrum(frequencyData);
+
+  animationId = requestAnimationFrame(analyseSound);
+}
+
+
+// ==================================
+// 7. GRAFIK SPEKTRUM
+// ==================================
+
+function drawSpectrum(data) {
+  const canvas = $("spectrum");
+  const ctx = canvas.getContext("2d");
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, w, h);
+
+  const bars = 70;
+  const step = Math.floor(data.length / bars);
+
+  for (let i = 0; i < bars; i++) {
+    const value = data[i * step];
+
+    const height = Math.max(
+      2,
+      Math.min(h - 20, (value + 100) * 2)
+    );
+
+    ctx.fillStyle = "#38bdf8";
+
+    ctx.fillRect(
+      i * (w / bars) + 2,
+      h - height,
+      w / bars - 4,
+      height
+    );
+  }
+}
+
+
+// ==================================
+// 8. MENGHENTIKAN MIKROFON
+// ==================================
+
+async function stopMicrophone() {
+  if (animationId !== null) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  if (microphoneStream) {
+    microphoneStream.getTracks().forEach(track => {
+      track.stop();
+    });
+  }
+
+  if (audioContext) {
+    await audioContext.close();
+  }
+
+  microphoneStream = null;
+  microphone = null;
+  analyser = null;
+  audioContext = null;
+
+  $("startBtn").disabled = false;
+  $("stopBtn").disabled = true;
+
+  $("soundStatus").textContent = "Mikrofon dihentikan";
+  $("category").textContent = "PENGUKURAN BERHENTI";
+  $("lamp").style.background = "#94a3b8";
+
+  sendColor("O");
+}
+
+
+// ==================================
+// 9. TABEL PENGAMATAN
+// ==================================
+
+function recordObservation() {
+  const db = $("dbValue").textContent;
+  const hz = $("hzValue").textContent;
+
+  if (db === "--" || hz === "--") {
+    alert("Aktifkan mikrofon terlebih dahulu.");
+    return;
+  }
+
+  records.push({
+    time: new Date().toLocaleTimeString("id-ID"),
+    category: currentCategory,
+    db: db,
+    hz: hz
+  });
+
+  renderRecords();
+}
+
+function renderRecords() {
+  const tbody = $("records");
+
+  tbody.innerHTML = "";
+
+  records.forEach(item => {
+    const row = document.createElement("tr");
+
+    [
+      item.time,
+      item.category,
+      item.db,
+      item.hz
+    ].forEach(value => {
+      const cell = document.createElement("td");
+
+      cell.textContent = value;
+
+      row.appendChild(cell);
+    });
+
+    tbody.appendChild(row);
+  });
+}
+
+
+// ==================================
+// 10. UNDUH CSV
+// ==================================
+
+function downloadCSV() {
+  if (!records.length) {
+    alert("Belum ada data untuk diunduh.");
+    return;
+  }
+
+  const rows = [
+    ["Waktu", "Kondisi", "dBFS", "Hz"],
+
+    ...records.map(r => [
+      r.time,
+      r.category,
+      r.db,
+      r.hz
+    ])
+  ];
+
+  const csv = rows.map(row =>
+    row.map(value =>
+      '"' + String(value).replaceAll('"', '""') + '"'
+    ).join(",")
+  ).join("\n");
+
+  const blob = new Blob(
+    ["\uFEFF" + csv],
+    { type: "text/csv;charset=utf-8" }
+  );
+
+  const url = URL.createObjectURL(blob);
+
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "Pengamatan_LUBIYA.csv";
+
+  link.click();
+
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+
+
+// ==================================
+// 11. TOMBOL APLIKASI
+// ==================================
+
+$("connectBtn").addEventListener("click", connectBLE);
+
+$("disconnectBtn").addEventListener("click", () => {
+  if (device?.gatt?.connected) {
+    device.gatt.disconnect();
+  }
+});
+
+$("startBtn").addEventListener("click", startMicrophone);
+
+$("stopBtn").addEventListener("click", stopMicrophone);
+
+$("recordBtn").addEventListener("click", recordObservation);
+
+$("downloadBtn").addEventListener("click", downloadCSV);
+
+</script>
+</body>
+</html>
